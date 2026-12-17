@@ -38,5 +38,53 @@ Used Code0 to read the repo and review my structure. It confirmed the app/server
 - It put resource listing under bookings routes. I kept my own design
   with separate `/api/resources` routes.
 
-### Self-check
-- [x] I can explain why `app.js` and `server.js` are separate
+## Phase 1: Models, auth, resources (2026-12-17)
+
+**Authorship note.** The first draft of Phase 1 code came from an AI chat assistant, not Code0. I then reviewed the auth code with Code0 (Entry 2), tested it with curl and Jest, and changed it. Because of time, I deferred line-by-line study until after the build and before submission (see "Deferred study").
+
+### Decisions
+| Decision | Options I considered | Why I chose this |
+|---|---|---|
+| Role never read from request body | Accept `role` in register | Otherwise anyone could register as admin. Admin is made by a seed script only. |
+| `passwordHash` has `select: false` | Select by default | Hash can never leak by accident in a response. Login asks for it explicitly. |
+| Load user from DB on every request | Trust role inside the JWT | If an admin is demoted, an old token must not keep admin power. Cost is one extra query. |
+| Same error for wrong email and wrong password | Separate messages | Does not reveal which emails are registered. |
+| Dummy hash compare on unknown email | Return early | Early return is faster, so response time leaks which emails exist. |
+| Central error middleware + `AppError` + `asyncHandler` | try/catch in every controller | One place decides status codes. Controllers stay short. |
+| express-validator in `validators/` | Manual checks in services | Rules are declared per route and return per-field messages. |
+| Times as "HH:mm" strings on Resource | Date objects | Open hours repeat daily and are not a point in time. Zero-padded strings compare correctly. |
+| PUT replaces the whole resource | PATCH | Same validation rules for create and update. |
+| In-memory MongoDB for tests | Atlas test database | Fast and isolated, no internet or cloud data touched. |
+
+### Bugs and fixes
+#### Bug: all 17 tests failed with "Exceeded timeout of 30000 ms for a hook"
+- **Symptom:** every test failed, plus "users.deleteMany() buffering timed out".
+- **How I debugged:** read the log. It showed an 87MB MongoDB binary downloading inside `beforeAll`, and three test files each starting their own server in parallel.
+- **Root cause:** first-run download plus parallel suites exceeded the hook timeout. The later "buffering timed out" errors were just a result of no database connection.
+- **Fix:** pinned the MongoDB version, ran tests with `--runInBand`, raised the hook timeout.
+- **Lesson:** one real error can produce dozens of fake ones. Find the first error in the log.
+
+#### Bug: "Missing required sub-document 'driver' in the client metadata document"
+- **Symptom:** Mongo test server started, but `mongoose.connect` failed in every test. The real server connected to Atlas fine.
+- **How I debugged:** compared versions (`npm ls`, Node 26). My first guess, that the unusual OS (CachyOS) broke the handshake, was wrong, because the real server worked on the same machine. Only Jest failed, so the cause had to be the Jest environment.
+- **Root cause:** a known MongoDB Node driver bug (NODE-7832, driver 7.6 and newer): client metadata cannot be built inside Jest. The error message is misleading.
+- **Fix:** pass `runtimeAdapters: { os: require('os') }` as a connection option in `tests/setup.js`, with a comment pointing to the ticket. Found through a web search of the MongoDB Jira, not by Code0.
+- **Lesson:** an error message can point to the wrong place. Narrowing down where it happens (test only, not real app) beat reading the message.
+
+### Where AI was wrong
+- Code0 security review: 4 of 5 findings wrong (details in `docs/CODE0_LOG.md`, Entry 2). I disproved them with curl. Example: it said a bad token crashes the server. A tampered token, an expired token and a valid token for a deleted user all returned a clean 401.
+- Code0's suggested fix used `err.code`, but my `AppError` uses `statusCode`, so the fix would have broken error handling. It also named an error `ExpiredTokenError`. The real name is `TokenExpiredError`.
+- The chat assistant I used for the first draft guessed the wrong cause for the Mongo driver error (blamed the OS).
+- Lesson: AI reviews are only as good as the files they read. Reproduce every claim before changing code.
+
+### What I improved from the review
+Login timing fix (dummy hash), rate limit on auth routes, helmet, startup check for `JWT_SECRET` and `MONGO_URI`, password max length 72, bcrypt rounds from env. [confirm each is applied]
+
+### Verified by hand
+- Duplicate register: 201 then 409.
+- Tampered token, expired token, deleted-user token: all 401.
+- Bad register body: 400 with a message per field.
+- Login timing for unknown vs known email: <fill the two numbers> [confirm]
+- 22 rapid bad logins: 429 appears after the limit [confirm]
+- 17 of 17 tests pass.
+

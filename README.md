@@ -48,7 +48,7 @@ React client  ->  Express API  ->  Mongoose  ->  MongoDB
 **Prerequisites:** Node 18+, MongoDB Atlas account (or local MongoDB), Git
 
 ```bash
-git clone https://github.com/<you>/slotkeeper.git
+git clone https://github.com/Mubaris2/Slotkeeper
 cd slotkeeper
 
 # server
