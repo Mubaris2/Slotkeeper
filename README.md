@@ -4,7 +4,7 @@ Slot booking app for small shared facilities (courts, turfs, study rooms, lab eq
 
 ## Demo
 
-**Video walkthrough (2 to 3 minutes):** [<VIDEO_LINK>](https://drive.google.com/file/d/1ctYTgJ98V7Syxzsb3bHqK3uyZJR6p3dn/view?usp=sharing)
+**Video walkthrough (2 to 3 minutes):** [<VIDEO_LINK>](https://drive.google.com/file/d/1Fm8WL0WXO8q11I2JgV8PFqhIezS_NwcX/view?usp=sharing)
 
 | Screen | Screenshot |
 |---|---|
