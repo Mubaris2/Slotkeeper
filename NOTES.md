@@ -151,3 +151,41 @@ All checks run with curl against Atlas. Every response matched what I expected.
 ### Where AI was wrong
 - Code0 edge case review (Entry 3): 6 of 12 findings were false alarms. It claimed bad dates and `slotMinutes: 0` would crash the server, but my route validators return 400 before the service runs. Cause: I did not list `validators/` in the prompt, so it could not see them. Its race example (slot length change) was also self-contradicting.
 - Useful from it: no model guard for `startTime < endTime`, no date check inside the service, and a list of untested cases that became 6 tests.
+
+## Phase 3: Frontend (2026-12-17)
+
+### Decisions
+| Decision | Options considered | Why |
+|---|---|---|
+| Token in localStorage | httpOnly cookie, memory only | Simplest, and survives refresh. Trade-off: scripts can read it (XSS). Listed as a limitation. |
+| React Context for auth | Redux, prop drilling | Only one global thing (user), Context is enough. |
+| Plain CSS | Tailwind, UI library | No setup time, app is small. |
+| Server decides everything, UI only displays | Validate bookings in the client too | Client checks can be bypassed. Slot status and rules come from the API. |
+| Reload slots after every booking attempt | Update state locally | Always shows the real state, including a slot someone else just took. |
+| Vite proxy for `/api` | Full URL + CORS | Same code works in dev and production. |
+
+### Bugs and fixes
+Server and client worked separately, but the first attempt to combine them failed. No error codes, no network errors, no blank pages. Just a forever loading from server on the client. The fix was restarting the entire VSCode window. No idea why, but it worked.
+
+### Manual test result
+| # | Action | Expect | Result |
+|---|---|---|---|
+| 1 | Open `/` logged out | Redirect to `/login` | Pass |
+| 2 | Register with a short password | Red error with the password message | Pass |
+| 3 | Register a valid user | Lands on Book page, name in navbar | Pass |
+| 4 | Refresh the page | Still logged in | Pass |
+| 5 | Visit `/admin` as normal user | Redirect to `/` | Pass |
+| 6 | Login as admin (seed account), open Admin | Admin link visible | Pass |
+| 7 | Add resource "Court 1", then one with invalid hours (close before open) | First appears in list, second shows validation error | Pass |
+| 8 | Book page: pick tomorrow, click a green slot | Success message, slot turns blue "yours" | Pass |
+| 9 | Log in as a second user, same slot | Slot red "booked", button disabled | Pass |
+| 10 | My bookings: cancel it | Status badge becomes cancelled | Pass |
+| 11 | Book page again as second user | Freed slot is green again | Pass |
+| 12 | Admin: delete resource with a future booking | Red error 409 message | Pass |
+| 13 | Admin: filter bookings by date | List narrows | Pass |
+| 14 | Logout | Redirect to login, `/my` blocked | Pass |
+| 15 | Stop the server, click something | Readable error, no blank page | Pass |
+
+### Notes
+- Not doing any automated tests for the frontend. The backend is the critical part, and the frontend is just a thin layer on top of it. Manual tests are enough to verify that the UI calls the API correctly and displays the results.
+- No verification using code0 AI. It cannot see the frontend code, so it would just guess based on the code.
