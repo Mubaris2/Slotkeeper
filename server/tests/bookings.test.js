@@ -108,6 +108,13 @@ describe('create booking', () => {
     ]);
     expect([a.statusCode, b.statusCode].sort()).toEqual([201, 409]);
   });
+
+  test('missing or impossible date gives 400', async () => {
+    const { user, resourceId } = await setup();
+    const none = await request(app).post('/api/bookings').set(auth(user)).send({ resourceId, startTime: '10:00' });
+    const bad = await book(user, resourceId, '2026-02-30', '10:00');
+    expect([none.statusCode, bad.statusCode]).toEqual([400, 400]);
+  });
 });
 
 describe('cancel booking', () => {
@@ -162,6 +169,11 @@ describe('listing', () => {
     expect(filtered.body.count).toBe(1);
 
     expect((await request(app).get('/api/bookings').set(auth(user))).statusCode).toBe(403);
+  });
+  test('admin list with invalid date gives 400', async () => {
+    const { admin } = await setup();
+    const res = await request(app).get('/api/bookings?date=foo').set(auth(admin));
+    expect(res.statusCode).toBe(400);
   });
 });
 

@@ -5,7 +5,14 @@ const bookingSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     resource: { type: mongoose.Schema.Types.ObjectId, ref: 'Resource', required: true },
     startTime: { type: Date, required: true },
-    endTime: { type: Date, required: true },
+    endTime: {
+      type: Date,
+      required: true,
+      validate: {
+        validator(value) { return value > this.startTime; },
+        message: 'endTime must be after startTime',
+      },
+    },
     status: { type: String, enum: ['confirmed', 'cancelled'], default: 'confirmed' },
     cancelledAt: { type: Date },
   },

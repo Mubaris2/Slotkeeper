@@ -2,9 +2,13 @@ const Booking = require('../models/Booking');
 const Resource = require('../models/Resource');
 const AppError = require('../utils/AppError');
 const { generateSlots } = require('../utils/slots');
-const { dayRangeUtc, getZone } = require('../utils/time');
+const { dayRangeUtc, getZone, isValidDate } = require('../utils/time');
 
 const MAX_DAYS_AHEAD = 30;
+
+function assertDate(date) {
+  if (!isValidDate(date)) throw new AppError('date must be a valid YYYY-MM-DD', 400);
+}
 
 async function findResourceOrFail(id) {
   const resource = await Resource.findById(id);
@@ -13,6 +17,7 @@ async function findResourceOrFail(id) {
 }
 
 async function getAvailability(resourceId, date, userId) {
+  assertDate(date);
   const resource = await findResourceOrFail(resourceId);
   const slots = generateSlots(resource, date);
   const now = new Date();
@@ -54,6 +59,7 @@ async function getAvailability(resourceId, date, userId) {
 }
 
 async function createBooking({ userId, resourceId, date, startTime }) {
+  assertDate(date);
   const resource = await findResourceOrFail(resourceId);
 
   // Valid only if it is on the resource's slot grid (covers out-of-hours + misaligned)
@@ -110,6 +116,7 @@ const listMine = (userId) =>
   Booking.find({ user: userId }).populate('resource', 'name type').sort({ startTime: -1 });
 
 async function listAll({ resource, date, status }) {
+  if (date) assertDate(date);
   const filter = {};
   if (resource) filter.resource = resource;
   if (status) filter.status = status;

@@ -63,4 +63,19 @@ describe('resources', () => {
     const res = await request(app).get('/api/resources/not-an-id').set(auth(token));
     expect(res.statusCode).toBe(400);
   });
+
+  test('rejects slotMinutes 0 and negative', async () => {
+    const token = await createUserAndToken('admin');
+    for (const slotMinutes of [0, -30]) {
+      const res = await request(app).post('/api/resources').set(auth(token)).send({ ...court, slotMinutes });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  test('rejects malformed open and close times', async () => {
+    const token = await createUserAndToken('admin');
+    const a = await request(app).post('/api/resources').set(auth(token)).send({ ...court, openTime: 'abc' });
+    const b = await request(app).post('/api/resources').set(auth(token)).send({ ...court, closeTime: '25:99' });
+    expect([a.statusCode, b.statusCode]).toEqual([400, 400]);
+  });
 });

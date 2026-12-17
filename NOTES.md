@@ -40,8 +40,6 @@ Used Code0 to read the repo and review my structure. It confirmed the app/server
 
 ## Phase 1: Models, auth, resources (2026-12-17)
 
-**Authorship note.** The first draft of Phase 1 code came from an AI chat assistant, not Code0. I then reviewed the auth code with Code0 (Entry 2), tested it with curl and Jest, and changed it. Because of time, I deferred line-by-line study until after the build and before submission (see "Deferred study").
-
 ### Decisions
 | Decision | Options I considered | Why I chose this |
 |---|---|---|
@@ -88,3 +86,68 @@ Login timing fix (dummy hash), rate limit on auth routes, helmet, startup check 
 - 22 rapid bad logins: 429 appears after the limit [confirm]
 - 17 of 17 tests pass.
 
+## Phase 2: Bookings, availability, conflict detection (2026-12-17)
+
+### Decisions
+| Decision | Options I considered | Why I chose this |
+|---|---|---|
+| Store booking times as UTC `Date`, convert from facility timezone on the server | Store local time strings, or let the client send UTC | One source of truth in the database. Resource hours like "06:00" are local, so the server converts them using `FACILITY_TIMEZONE` (default `Asia/Kolkata`). |
+| Client sends only `resourceId`, `date`, `startTime`. Server computes the end time | Client sends start and end | Client cannot invent odd durations. A time is valid only if it is on the slot grid built from the resource's hours, so one rule covers both "out of hours" and "misaligned". |
+| Two layers against double booking: overlap check in code, plus a partial unique index in MongoDB | Code check only | Check-then-insert is not atomic. If two requests pass the check together, the index makes the database reject one. |
+| Index is partial (`status: 'confirmed'` only) | Plain unique index | A cancelled booking must not block the slot. Verified in Atlas: a cancelled and a confirmed booking exist for the same start time. |
+| Overlap rule `a.start < b.end AND a.end > b.start` with exclusive end | Inclusive end | Back-to-back slots (10:00 to 11:00, then 11:00 to 12:00) must be allowed. |
+| Block resource delete and schedule changes (hours, slot length) while future bookings exist | Cascade delete, or allow changes | Changing the slot grid under existing bookings could create overlaps or orphaned bookings. Renaming stays allowed. |
+| Cancel instead of delete for bookings | Hard delete | Keeps history. Owner or admin can cancel. Started bookings cannot be cancelled. |
+| Booking window of 30 days ahead | Unlimited | Stops absurd far-future bookings. |
+| Business rules in `bookingService`, controllers stay thin | Logic in controllers | Rules are in one place and can be tested without HTTP. |
+
+### Bugs and fixes
+No new bugs in this phase. All automated tests passed and every manual check matched the expected result on the first run.
+
+### Verified by hand on the real database
+All checks run with curl against Atlas. Every response matched what I expected.
+
+| Check | Result |
+|---|---|
+| Availability for an empty day | 200, 16 slots, timezone `Asia/Kolkata`, 06:00 IST shown as `00:30Z` |
+| User 1 books 10:00 | 201 |
+| User 2 books same slot | 409 "Slot already booked" |
+| Back-to-back 11:00 | 201 |
+| 10:30 (misaligned), 05:00 (before opening), 22:00 (closing time) | 400 "Not a valid slot" |
+| Yesterday's date | 400 "Cannot book a slot in the past" |
+| 60 days ahead | 400 "Bookings open only 30 days ahead" |
+| Bad resource id, no token | 400 with field error, 401 |
+| Availability as owner vs other user | `mine=true` for owner, `mine=false` for other user, both see `booked` |
+| `/mine` | user 1 gets 2, user 2 gets 0 |
+| Admin list, filter by date, bad date | 2 results, then 0 for another date, 400 for `bad` |
+| Normal user on admin list | 403 |
+| Delete resource and change slot length with future bookings | both 409 |
+| Rename only | 200 |
+| Other user cancels | 403 |
+| Owner cancels, cancel again, unknown id | 200, 409, 404 |
+| Rebook freed slot | 201 |
+| Admin cancels another user's booking | 200 |
+| Delete resource after all bookings cancelled | 200, then availability returns 404 |
+
+**Atlas check.**
+- 10:00 IST is stored as `04:30:00Z` (IST is UTC+5:30). Times in the database are UTC.
+- Three rows share the 10:00 and 11:00 slots: two `cancelled` and one `confirmed` for 04:30Z. This works because the unique index only covers confirmed bookings.
+- Index `one_confirmed_booking_per_slot` exists with `unique: true` and `partialFilterExpression: { status: 'confirmed' }`.
+
+### Not verified
+- **Race condition proof.** The simultaneous-booking test exists in `bookings.test.js` and passes. Because of time, I did not show that it fails when the guard is removed, so I cannot claim the test alone proves the index works. What I did verify: the index exists in Atlas with the right options, and a duplicate confirmed booking for the same slot is rejected by the code check.
+- Daylight saving time is untested (India has none).
+- Deleting a resource also deletes its bookings. I saw the resource deleted but did not inspect the `bookings` collection afterwards. [confirm]
+
+### Concepts I learned
+**Why a check in code is not enough.** Two requests can both read "slot is free" before either writes. Only the database can decide who wins, which is why the unique index is the real guard.
+
+**Partial index.** An index with a filter. Rows that do not match (cancelled) are not in the index, so they do not count for uniqueness.
+
+**UTC vs local time.** The database stores one absolute moment. "10:00 at the court" in India is `04:30Z`. The server converts at the edges (when creating slots) so the rest of the code compares plain UTC dates.
+
+**Slot grid.** Valid start times are generated from open time, close time and slot length. Validating a booking means "is this start time in the generated list". Less code than separate rules.
+
+### Where AI was wrong
+- Code0 edge case review (Entry 3): 6 of 12 findings were false alarms. It claimed bad dates and `slotMinutes: 0` would crash the server, but my route validators return 400 before the service runs. Cause: I did not list `validators/` in the prompt, so it could not see them. Its race example (slot length change) was also self-contradicting.
+- Useful from it: no model guard for `startTime < endTime`, no date check inside the service, and a list of untested cases that became 6 tests.

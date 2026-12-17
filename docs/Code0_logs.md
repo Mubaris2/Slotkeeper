@@ -100,3 +100,49 @@ I reproduced each claim with curl against the running server and by reading my o
 
 ### Final outcome
 Only one of five findings was partly useful, and none of its code fixes were safe to apply. The review was confident but only read three files, so it invented crashes that my error middleware already handles. What actually improved the code came from checking what it missed. I will tell Code0 which files to read next time and reproduce every claim before touching code.
+
+## Entry 3: Edge case review of booking and conflict logic
+- **Date / phase:** 2026-12-17, Phase 2 (bookings)
+- **Goal:** Find bugs and untested edge cases in the slot generation and conflict check, then check each one myself before changing code.
+
+### Prompts
+1. "Read server/src/utils/slots.js, server/src/utils/time.js, server/src/services/bookingService.js, server/src/models/Booking.js and server/tests/bookings.test.js. Look for bugs and untested edge cases in the booking conflict logic. Think about: timezone and day boundaries, midnight, slot length changes, cancelled bookings, simultaneous requests, invalid input. For each issue give the exact line or rule and a request or test that would trigger it. Do not write fixes. Mark anything you are guessing."
+
+### Screenshots of Code0's answers
+![Prompt 1](/docs/screenshots/code0_p2_1.png)
+![Prompt 1](/docs/screenshots/code0_p2_2.png)
+![Curl checks](/docs/screenshots/code0_p2_curlcheck.png)
+
+### What I verified myself
+I tried each trigger it gave, by curl against the running server and by reading my own validators.
+
+| Code0 claim | Verdict | How I checked |
+|---|---|---|
+| HIGH #1: missing or impossible date crashes `createBooking` (500) | Wrong via the API | Route has a validator (`isValidDate`). Missing date and `2026-02-30` both returned 400. It said "no equivalent validation in the booking path" but never read `validators/`. A direct service call with a bad date would crash, though (see changes). |
+| HIGH #2: bad date crashes `getAvailability` | Wrong via the API | `date=foo` returned 400 from the route validator. |
+| MEDIUM #3: `slotMinutes` 0 or negative makes `generateSlots` loop forever | Wrong | Resource validator allows 15 to 240 only, and the model has the same limit. 0 and -30 both returned 400. It admitted it was guessing. |
+| MEDIUM #4: malformed open or close time silently gives zero slots | Wrong | Validator and model use an HH:mm regex. `abc` and `25:99` returned 400. |
+| MEDIUM #5: overlapping confirmed bookings after a slot length change | Mostly wrong, narrow residue | Its example is inconsistent: after the change to 30 minutes, 10:00 is 10:00 to 10:30, so no overlap. Also my code blocks slot length changes while future bookings exist (409, verified in Phase 2). A tiny race between a schedule update and a simultaneous booking is theoretically possible. Added to known limitations. |
+| MEDIUM #6: `GET /api/bookings?date=foo` returns all bookings | Wrong | Returned 400 (also seen in my Phase 2 manual check). It guessed how Luxon behaves and never read `bookingValidators.list`. |
+| MEDIUM #7: DST drift in slot end (fixed minutes added to UTC) | Correct, latent | Reading `slots.js`: end is start plus real minutes, while starts come from local time. Matters only in a DST zone. Default zone is `Asia/Kolkata` (no DST). Not fixed, documented. |
+| LOW #8: a started slot with a booking shows `booked`, not `past` | Correct, minor | Matches the status order in the code. Both states are unbookable and `mine` stays useful, so I kept it. |
+| LOW #9: cannot cancel a booking that already started | Intentional | Written on purpose in `cancelBooking`. It called it "arguable" itself. |
+| LOW #10: model does not enforce `startTime < endTime` | Correct | Only my service creates bookings, but the model had no guard. Fixed. |
+| LOW #11: date filter misses bookings that span midnight | Wrong | Slots come from one day's open and close time, so none cross midnight. It said it needs data made outside the slot grid. |
+| LOW #12: `isValidDate` not used in service paths | Correct as an observation | Validation lives in the route layer. Added a guard in the service too. |
+
+### What it missed
+- No pagination: `GET /api/bookings` and `/mine` return every row.
+- No limit on bookings per user.
+- Deleting a resource also deletes its past bookings, so history is lost.
+- Race between an admin schedule update and a booking at the same moment (the real version of its finding #5).
+
+### What I changed because of this
+- `isValidDate` guard at the start of `getAvailability`, `createBooking` and `listAll` in the service (defense in depth).
+- Model validator: `endTime` must be after `startTime`.
+- 6 new tests: slotMinutes 0 and negative, malformed times, missing and impossible booking date, admin list with bad date, service guard, model guard.
+- Added DST, pagination and the update race to known limitations.
+- Ignored findings #1, #2, #3, #4, #6, #11 as unreachable through the API.
+
+### Final outcome
+Better than Entry 2: it marked its guesses honestly and found two small real gaps (no model guard, no service-level date check). But 6 of 12 findings were false alarms, because I listed `utils`, `services`, the model and tests but not `validators/` or `routes/`, so it did not see the input validation. Lesson: the files I give it set the limit of the review. Next time include validators, routes and controllers. Its "untested edge cases" list was still useful, because I turned it into tests.
