@@ -1,111 +1,40 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f7; color: #1f2933; }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+.navbar { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: #1f2933; color: #fff; }
+.navbar a { color: #cbd2d9; text-decoration: none; }
+.navbar a.active { color: #fff; font-weight: 600; }
+.spacer { flex: 1; }
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.card.narrow { max-width: 380px; margin: 40px auto; }
+h2 { margin-top: 0; }
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; margin-bottom: 12px; }
+input, select { padding: 8px; border: 1px solid #cbd2d9; border-radius: 4px; font-size: 14px; }
+button { padding: 8px 14px; border: 0; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; font-size: 14px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.navbar button { background: #374151; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.row label { margin-bottom: 0; }
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
+.error { background: #fde8e8; color: #9b1c1c; padding: 8px 12px; border-radius: 4px; }
+.success { background: #def7ec; color: #03543f; padding: 8px 12px; border-radius: 4px; }
+.msg { text-align: center; color: #616e7c; }
 
-body {
-  margin: 0;
-}
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; margin-top: 16px; }
+.slot { display: flex; flex-direction: column; align-items: center; background: #fff; color: #1f2933; border: 1px solid #cbd2d9; }
+.slot small { font-size: 11px; }
+.slot.available { background: #def7ec; border-color: #31c48d; }
+.slot.booked { background: #fde8e8; border-color: #f98080; }
+.slot.booked.mine { background: #dbeafe; border-color: #2563eb; }
+.slot.past { background: #e5e7eb; }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
+.list { list-style: none; padding: 0; margin: 12px 0 0; }
+.list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e5e7eb; }
+.list li > span:first-child { flex: 1; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.badge.confirmed { background: #def7ec; color: #03543f; }
+.badge.cancelled { background: #e5e7eb; color: #4b5563; }
