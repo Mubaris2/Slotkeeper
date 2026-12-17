@@ -3,7 +3,7 @@ const controller = require('../controllers/authController');
 const validators = require('../validators/authValidators');
 const validate = require('../middleware/validate');
 const { protect } = require('../middleware/auth');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
