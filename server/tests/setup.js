@@ -8,7 +8,9 @@ beforeAll(async () => {
   mongo = await MongoMemoryServer.create({
     binary: { version: '7.0.14' },
   });
-  await mongoose.connect(mongo.getUri());
+  await mongoose.connect(mongo.getUri(), {
+    runtimeAdapters: { os: require('os') },
+  });
 }, 180000);
 
 afterEach(async () => {
