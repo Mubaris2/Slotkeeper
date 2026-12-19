@@ -95,6 +95,7 @@ export default function Admin() {
     setError('');
     try {
       await api.delete(`/resources/${id}`);
+      if (id === editingId) resetForm();
       loadResources();
       loadBookings();
     } catch (err) {
