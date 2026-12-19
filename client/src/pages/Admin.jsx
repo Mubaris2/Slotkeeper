@@ -10,6 +10,8 @@ export default function Admin() {
   const [form, setForm] = useState(emptyForm);
   const [date, setDate] = useState('');
   const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   const loadResources = () =>
     api
@@ -33,15 +35,58 @@ export default function Admin() {
 
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const create = async (e) => {
-    e.preventDefault();
+  const resetForm = () => {
+    setForm(emptyForm);
+    setEditingId(null);
+  };
+
+  const edit = async (id) => {
     setError('');
     try {
+      const res = await api.get(`/resources/${id}`);
+      const r = res.data.resource;
+      setForm({ name: r.name, type: r.type, openTime: r.openTime, closeTime: r.closeTime, slotMinutes: r.slotMinutes });
+      setEditingId(id);
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  };
+
+  const cancelEdit = () => {
+    resetForm();
+  };
+
+  const create = async (e) => {
+    e.preventDefault();
+    if (editingId) {
+      await updateResource(e);
+      return;
+    }
+    setError('');
+    setSaving(true);
+    try {
       await api.post('/resources', { ...form, slotMinutes: Number(form.slotMinutes) });
-      setForm(emptyForm);
+      resetForm();
       loadResources();
     } catch (err) {
       setError(errMsg(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateResource = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await api.put(`/resources/${editingId}`, { ...form, slotMinutes: Number(form.slotMinutes) });
+      resetForm();
+      loadResources();
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -50,6 +95,7 @@ export default function Admin() {
     setError('');
     try {
       await api.delete(`/resources/${id}`);
+      if (id === editingId) resetForm();
       loadResources();
       loadBookings();
     } catch (err) {
@@ -79,7 +125,8 @@ export default function Admin() {
           <label>Opens<input name="openTime" type="time" value={form.openTime} onChange={change} required /></label>
           <label>Closes<input name="closeTime" type="time" value={form.closeTime} onChange={change} required /></label>
           <label>Slot (min)<input name="slotMinutes" type="number" value={form.slotMinutes} onChange={change} required /></label>
-          <button>Add</button>
+          <button type="submit" disabled={saving}>{editingId ? 'Update' : 'Add'}</button>
+          {editingId && <button type="button" onClick={cancelEdit} disabled={saving}>Cancel</button>}
         </form>
         <ul className="list">
           {resources.map((r) => (
@@ -87,7 +134,10 @@ export default function Admin() {
               <span>
                 <strong>{r.name}</strong> ({r.type}) · {r.openTime} to {r.closeTime} · {r.slotMinutes} min
               </span>
-              <button onClick={() => removeResource(r._id)}>Delete</button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={() => edit(r._id)}>Edit</button>
+                <button onClick={() => removeResource(r._id)}>Delete</button>
+              </div>
             </li>
           ))}
         </ul>

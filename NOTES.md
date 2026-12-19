@@ -76,14 +76,12 @@ Used Code0 to read the repo and review my structure. It confirmed the app/server
 - Lesson: AI reviews are only as good as the files they read. Reproduce every claim before changing code.
 
 ### What I improved from the review
-Login timing fix (dummy hash), rate limit on auth routes, helmet, startup check for `JWT_SECRET` and `MONGO_URI`, password max length 72, bcrypt rounds from env. [confirm each is applied]
+Login timing fix (dummy hash), rate limit on auth routes, helmet, startup check for `JWT_SECRET` and `MONGO_URI`, password max length 72, bcrypt rounds from env.
 
 ### Verified by hand
 - Duplicate register: 201 then 409.
 - Tampered token, expired token, deleted-user token: all 401.
 - Bad register body: 400 with a message per field.
-- Login timing for unknown vs known email: <fill the two numbers> [confirm]
-- 22 rapid bad logins: 429 appears after the limit [confirm]
 - 17 of 17 tests pass.
 
 ## Phase 2: Bookings, availability, conflict detection (2026-12-17)
@@ -137,7 +135,7 @@ All checks run with curl against Atlas. Every response matched what I expected.
 ### Not verified
 - **Race condition proof.** The simultaneous-booking test exists in `bookings.test.js` and passes. Because of time, I did not show that it fails when the guard is removed, so I cannot claim the test alone proves the index works. What I did verify: the index exists in Atlas with the right options, and a duplicate confirmed booking for the same slot is rejected by the code check.
 - Daylight saving time is untested (India has none).
-- Deleting a resource also deletes its bookings. I saw the resource deleted but did not inspect the `bookings` collection afterwards. [confirm]
+- Deleting a resource also deletes its bookings. I saw the resource deleted but did not inspect the `bookings` collection afterwards.
 
 ### Concepts I learned
 **Why a check in code is not enough.** Two requests can both read "slot is free" before either writes. Only the database can decide who wins, which is why the unique index is the real guard.
@@ -189,3 +187,82 @@ Server and client worked separately, but the first attempt to combine them faile
 ### Notes
 - Not doing any automated tests for the frontend. The backend is the critical part, and the frontend is just a thin layer on top of it. Manual tests are enough to verify that the UI calls the API correctly and displays the results.
 - No verification using code0 AI. It cannot see the frontend code, so it would just guess based on the code.
+
+## Phase 4: Admin edit resource, built by Code0 (2026-12-17)
+
+### Decisions
+| Decision | Options I considered | Why I chose this |
+|---|---|---|
+| Let Code0 write this feature, then review and test it | Write it myself, or have the chat assistant write it | Entries 1 to 3 were reviews only. A build shows a different side of the tool, and a feature is easy to judge: it works or it does not. |
+| Use the existing `PUT /api/resources/:id`, no server change | Add a new endpoint | The route already had validation and the 409 guard for future bookings. Code0 read the server files and agreed. |
+| One shared form for add and edit, switched by `editingId` | A separate edit form or modal | Less code and the same fields and validation. Trade-off: the submit handler does two jobs. |
+| Commit Code0's raw output first, then tests, then my fix | One combined commit | Git history shows what Code0 wrote and what I changed. |
+| Frontend tests with Vitest and React Testing Library, API mocked | Manual testing only | Server tests cannot reach `Admin.jsx`. A mocked API makes the tests fast and repeatable. This reverses my Phase 3 decision, see Corrections below. |
+
+### Bugs and fixes
+**Delete while editing.** Code0's `removeResource` never reset `editingId`. If I edit Court A and then delete Court A, the form still says "Update". Saving sends a PUT for a resource that no longer exists, and the server answers "not found". Low severity, no crash, but the UI state is wrong.
+- How I found it: reading the diff, then an automated test (test 6) that failed on Code0's raw output. 
+- Fix (mine, not Code0's): in `removeResource`, after `await api.delete(...)`, added `if (id === editingId) resetForm();`.
+- After the fix all 6 tests pass.
+
+**Lint failure in Code0's first write.** A stray `>` in `{error && <p className="error">{error}</p>>`. `npm run lint` failed twice, and Code0 rewrote the file. No effect on the final code.
+
+### Manual test result (on Code0's raw output)
+| # | Action | Expect | Result |
+|---|---|---|---|
+| 1 | Edit name only | Saves, list updates | Pass |
+| 2 | Change hours, no future bookings | Saves | Pass |
+| 3 | Change hours, future booking exists | 409 message shown | Pass |
+| 4 | closeTime before openTime | Validation message | Pass |
+| 5 | slotMinutes 5 or 500 | Validation message | Pass |
+| 6 | Double click Save | One request | Pass |
+| 7 | Cancel edit | Form resets, nothing saved | Pass |
+| 8 | Refresh after save | New values persist | Pass |
+| 9 | Delete the resource being edited | Edit mode ends | Partly. Form stayed in "Update" mode, save showed "not found". Fixed afterwards. |
+
+### Automated tests (new)
+`client/src/pages/Admin.test.jsx`, 6 tests, API mocked. Written by my chat assistant, not Code0.
+1. Form is pre-filled on Edit.
+2. Save sends PUT with numeric `slotMinutes` and returns to add mode.
+3. A 409 message is shown and the form stays in edit mode.
+4. Save is disabled while the request runs, and only one request is sent.
+5. Cancel clears the form and sends nothing.
+6. Deleting the resource being edited leaves edit mode.
+
+Before the fix: 5 of 6 passed (test 6 failed). After the fix: 6 of 6 passed.
+
+### Not verified
+- The frontend tests use a mocked API. They prove the component behaves correctly for the responses I gave it, not that the real server sends those responses. The real 409 was checked by hand only.
+- Frontend tests cover only the admin edit feature. Book, MyBookings and Auth are still manual only.
+- Not fixed on purpose: the inline `style` Code0 added, the naming of `create` (it also handles updates), and the extra `GET /resources/:id` call in `edit()`.
+- No test for two admins editing the same resource at the same time.
+
+### Concepts I learned
+**Edit mode as state.** `editingId` is `null` for "adding" and an id for "editing". One variable switches the button label, the submit action and whether Cancel shows. Any action that can remove the thing being edited (delete) must reset it, which is the bug above.
+
+**Controlled form.** Each input shows `form.<field>` and updates it on change. Pre-filling for edit is just `setForm(values)`.
+
+**Why `finally` for `saving`.** `setSaving(false)` runs after both success and error. Without it, one failed request would leave the button disabled for good.
+
+**Why `slotMinutes` is cast with `Number`.** Inputs return strings. The server validator expects a number.
+
+**Why server tests say nothing about React.** Jest and Supertest call the API. They never render `Admin.jsx`. "50 tests pass" and "lint clean" are true, but they do not test this feature.
+
+**Mocking in tests.** `vi.mock` replaces the axios client, so a test chooses what the "server" returns, including a 409. Tests run without a database or a server.
+
+**A failing test as evidence.** Writing the test before the fix shows the bug is real, and the passing run afterwards shows the fix works.
+
+### Where AI was wrong
+- Code0 (Entry 4): said "no new CSS, existing classes only", but added an inline `style={{ display: 'flex', gap: '8px' }}`.
+- Code0: summary gave no list of changed files or commands, although the prompt asked for both. I used the transcript and `git diff`.
+- Code0: did not think of the delete-while-editing case.
+- Code0: "lint clean" came only after two failed runs and a rewrite. "50 tests pass" was a server check that proves nothing about the frontend.
+- Useful from it: it read the server route, controller and validators and correctly decided no server change was needed. Unlike Entry 3, naming every relevant file in the prompt meant no false alarms about missing checks.
+
+### Corrections to earlier notes
+Two notes in Phase 3 are no longer accurate. I left them unchanged on purpose and correct them here.
+
+| Phase 3 note | Correction |
+|---|---|
+| "Not doing any automated tests for the frontend. The backend is the critical part, and the frontend is just a thin layer on top of it. Manual tests are enough." | Partly wrong. Manual tests missed the delete-while-editing bug in Code0's raw output. A Vitest test caught it. In Phase 4 I added 6 automated tests for the admin edit feature. Book, MyBookings and Auth are still manual only. |
+| "No verification using code0 AI. It cannot see the frontend code, so it would just guess based on the code." | Wrong. Code0 reads any file I name in the prompt. It read `Admin.jsx` and the server files in Phase 4. As I thought of this as a thin layer, I never tried to review it. |

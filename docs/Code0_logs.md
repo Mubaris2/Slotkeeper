@@ -146,3 +146,94 @@ I tried each trigger it gave, by curl against the running server and by reading 
 
 ### Final outcome
 Better than Entry 2: it marked its guesses honestly and found two small real gaps (no model guard, no service-level date check). But 6 of 12 findings were false alarms, because I listed `utils`, `services`, the model and tests but not `validators/` or `routes/`, so it did not see the input validation. Lesson: the files I give it set the limit of the review. Next time include validators, routes and controllers. Its "untested edge cases" list was still useful, because I turned it into tests.
+
+## Entry 4: Feature build, admin edit resource
+- **Date / phase:** 2026-12-17, Phase 4 (extra feature)
+- **Goal:** Let Code0 build a small feature (edit a resource from the admin page), then test it, find what it got wrong, and fix it. First time Code0 writes code for this project. Entries 1 to 3 were reviews.
+
+### Prompts
+1. "Add an 'edit resource' feature to the admin page. Read these first and do not change anything you have not read: client/src/pages/Admin.jsx, client/src/api/client.js, client/src/utils/format.js, client/src/index.css, server/src/routes/resourceRoutes.js, server/src/controllers/resourceController.js, server/src/validators/resourceValidators.js, server/src/services/bookingService.js. Requirements: edit name, type, openTime, closeTime, slotMinutes through the existing PUT /api/resources/:id. Pre-fill the form and allow cancel. Show the server message on 400 or 409. Disable the save button while the request runs. Do not change server code unless you find a real bug. Match existing style, plain CSS, no new libraries. Mark assumptions as GUESS. List every file you changed and every command you ran."
+
+### Screenshots of Code0's transcript
+![Prompt 1](/docs/screenshots/code0_p4_1.png)
+![Prompt 1](/docs/screenshots/code0_p4_2.png)
+![Prompt 1](/docs/screenshots/code0_p4_3.png)
+![Prompt 1](/docs/screenshots/code0_p4_4.png)
+![Prompt 1](/docs/screenshots/code0_p4_5.png)
+
+### What Code0 produced
+- **Process:** it wrote a plan first. The plan tool flagged the first submission (no summary) and the second (no verification commands), so it resubmitted twice. I approved the plan and ran the task.
+- **Source files changed:** `client/src/pages/Admin.jsx` only. It read the server files and correctly decided no server change was needed (the PUT route, validators and 409 guard already existed).
+- **Other files in the diff:** `.code0/tasks/6b239e377db42e8b273a36ae.md` (Code0's own task trace).
+- **Commands it ran:** `cd client && npm run lint`, `cd server && npm test`.
+- **Did it list files and commands as I asked?** Only partly. Its final summary described the changes but had no explicit list. I took the list from the transcript and `git diff`.
+- **GUESS markers:** one (the shape of the PUT response). It did not matter, because the code never reads the PUT response and reloads the list instead. One assumption was not marked (`res.data.resource` in `edit()`). It was correct.
+- **Lint:** its first write had a stray `>` in the error line. `npm run lint` failed (exit 1) twice, then Code0 rewrote the file. Final report: 0 errors, 3 old warnings in unrelated files.
+
+### What the code does
+- New state: `editingId`, `saving`.
+- `edit(id)` calls `GET /resources/:id` and pre-fills the form.
+- One shared form. The submit handler `create` calls `updateResource` when `editingId` is set.
+- `updateResource` sends PUT with `slotMinutes` cast to Number, resets the form and reloads the list on success, and shows `errMsg(err)` on failure.
+- The save button is disabled while `saving`. `finally` resets it, so it cannot stay stuck.
+- Cancel button in edit mode only. Edit button added next to Delete.
+
+### What I verified myself
+I read the full diff and final file, then tested each requirement in the browser.
+
+| Code0 claim | Verdict | How I checked |
+|---|---|---|
+| Only Admin.jsx changed (source) | Correct | `git diff main --stat` |
+| No new CSS, existing classes only | Partly wrong | It added an inline `style={{ display: 'flex', gap: '8px' }}` on a new `div` |
+| Save button disabled while saving | Correct | Read code, manual double click, automated test |
+| 400 and 409 messages shown | Correct | `catch` uses `errMsg(err)`, manual test, automated test |
+| slotMinutes sent as Number | Correct | Read code, automated test |
+| Lint clean | Correct at the end, after 2 failed runs and a rewrite | Transcript |
+| 50 server tests pass | True, but says nothing about the frontend | Server tests do not touch React |
+
+Manual test results on Code0's raw output:
+
+| Test | Result |
+|---|---|
+| Edit name only | Pass |
+| Change hours, no future bookings | Pass |
+| Change hours, future booking exists (409 message) | Pass |
+| closeTime before openTime | Pass |
+| slotMinutes 5 or 500 | Pass |
+| Double click Save | Pass |
+| Cancel edit | Pass |
+| Refresh after save | Pass |
+| Delete the resource being edited | Partly. The form stays in "Update" mode. Saving shows the server's "resource not found" message. No crash. |
+
+### What it missed
+- **Delete while editing (found by me, not by Code0):** `removeResource` never resets `editingId`. After deleting the resource being edited, the form still says "Update" and a save sends a PUT for a resource that no longer exists. The server returns not found, so it is low severity, but the UI state is wrong.
+- **Naming:** `create` handles both add and update, and `updateResource` calls `e.preventDefault()` a second time. Harmless, but confusing. Left as it is.
+- **Extra request:** `edit()` calls `GET /resources/:id` although the list already has the data. It gets fresh data, so I kept it.
+- **Inline style:** goes against its own "no new CSS" claim.
+
+### Automated tests
+Server tests cannot cover `Admin.jsx`, so I added frontend tests with Vitest and React Testing Library (new dev dependencies: `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`). The test file is `client/src/pages/Admin.test.jsx`. It was written by my chat assistant, not Code0. It has 6 tests:
+1. Form is pre-filled on Edit.
+2. Save sends PUT with numeric `slotMinutes` and returns to add mode.
+3. A 409 message is shown and the form stays in edit mode.
+4. Save is disabled while the request runs and only one request is sent.
+5. Cancel clears the form and sends nothing.
+6. Deleting the resource being edited leaves edit mode.
+
+**Before the fix (Code0's raw output):** 5 of 6 passed. Test 6 failed. This confirms the bug automatically.
+![Tests before fix](/docs/screenshots/code0_p4_testfail.png)
+
+**After the fix:** 6 of 6 passed.
+![Tests after fix](/docs/screenshots/code0_p4_testspass.png)
+
+### What I changed because of this
+- **Fix in `Admin.jsx` (my edit, not Code0's):** in `removeResource`, after the `api.delete` call, added `if (id === editingId) resetForm();`.
+- Added the Vitest setup, a `test` script in `client/package.json`, and the test file.
+- README: added `cd client && npm test`, replaced "No automated frontend tests" with "Frontend tests cover only the admin edit feature", and added the Code0 table row for this entry.
+- Did not change: the inline style, the naming of `create`, the extra GET request.
+
+### Final outcome
+Better than Entries 1 to 3 in one way: all feature requirements passed my manual tests on the first run, so the feature itself was Code0's work. Its misses were small: a syntax error it fixed itself after failed lint runs, one inline style against its own claim, a summary with no file or command list, and one unhandled edge case (delete while editing) that it did not think of and I found by review. Of the final code in `Admin.jsx`, about 50 lines are Code0's and 1 line is mine. Lessons: (1) naming every relevant file worked. Unlike Entry 3 there were no false alarms about the server lacking checks. (2) Code0 builds well from a clear spec but checks its own work weakly. "Lint clean" came after two failed runs, and "tests pass" only covered the server. (3) Its summary needs checking against the diff every time, as in the earlier entries.
+
+### Honest note
+Code0 wrote this feature. I read every line of the diff, tested it manually, and fixed one edge case by hand. The tests and the one-line fix came from my chat assistant and me, not Code0. First-draft code for phases 1 to 3 came from a chat assistant, not Code0.
