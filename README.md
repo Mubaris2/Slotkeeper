@@ -2,9 +2,11 @@
 
 Slot booking app for small shared facilities (courts, turfs, study rooms, lab equipment). Built with the MERN stack.
 
+> Built as an internship assignment for Frigga Cloud.
+
 ## Demo
 
-**Video walkthrough (2 to 3 minutes):** [<VIDEO_LINK>](https://drive.google.com/file/d/1Fm8WL0WXO8q11I2JgV8PFqhIezS_NwcX/view?usp=sharing)
+**Video walkthrough (2 minutes):** [<VIDEO_LINK>](https://drive.google.com/file/d/1kA8GBuVRWSfDu8F_nGGAgXReMPUiyPX_/view?usp=sharing)
 
 | Screen | Screenshot |
 |---|---|
@@ -77,14 +79,14 @@ slotkeeper/
       api/           axios client with token interceptor
       context/       AuthContext
       components/    Navbar, ProtectedRoute
-      pages/         Auth, Book, MyBookings, Admin
+      pages/         Auth, Book, MyBookings, Admin, Test suite
   docs/
     CODE0_LOG.md     AI tool usage log
     screenshots/
   LEARNING_LOG.md    design decisions and study notes
 ```
 
-Key design points (details in [LEARNING_LOG.md](LEARNING_LOG.md)):
+Key design points (details in [LEARNING_LOG.md](NOTES.md)):
 - **Time:** bookings are stored in UTC. Resource hours are local to one facility timezone (`FACILITY_TIMEZONE`).
 - **Slots:** the client sends only resource, date and start time. The server builds the slot grid and computes the end time.
 - **Double booking:** an overlap check in the service, plus a partial unique index in MongoDB so the database rejects the loser of two simultaneous requests.
@@ -132,7 +134,7 @@ cd server
 npm run seed:admin
 ```
 
-This is safe to run more than once. For local testing only, you can use `admin@example.com` with `ChangeMe12345` as `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+This is safe to run more than once. For local testing only, you can use `admin@example.com` with `ChangeMe123` as `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
 ## Running the App
 
@@ -156,6 +158,9 @@ Open http://localhost:5173. The Vite dev server proxies `/api` to the Express se
 
 ```bash
 cd server
+npm test
+
+cd ../client
 npm test
 ```
 
@@ -181,7 +186,9 @@ Errors use the shape `{ success: false, message }`. Validation errors add `error
 
 ## AI Development Experience (Code0)
 
-I used the Code0 VS Code extension (listed online as CodeZero) alongside a general AI chat assistant. The chat assistant produced the first drafts of the phase 1 to 3 code. Code0 was used for reviews and for one feature build. For each Code0 task I verified every claim or line myself, kept screenshots, and recorded the result, including its mistakes. Full prompts, screenshots, verdicts and fixes are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
+I used the Code0 VS Code extension (listed online as CodeZero) alongside a general AI chat assistant. The chat assistant produced the first drafts of the phase 1 to 3 code. Code0 was used for reviews and for one feature build. For each Code0 task I verified every claim or line myself, kept screenshots, and recorded the result, including its mistakes. Full prompts, screenshots, verdicts and fixes are in **[CODE0_LOGS.md](docs/Code0_logs.md)**.
+
+**How this project was built.** Most of the code (phases 1 to 3: server, auth, bookings, React frontend) was written by AI chat assistants, mainly Claude Sonnet 5.5, with me directing the design, running every check, and reviewing the results. This is an assignment for Frigga Cloud. I tested the code (backend tests, manual checklists, curl checks on the real database), and I can explain every file. Design decisions and study notes are in [LEARNING_LOG.md](NOTES.md).
 
 **Tasks where I used Code0**
 
@@ -190,7 +197,7 @@ I used the Code0 VS Code extension (listed online as CodeZero) alongside a gener
 | 1 | Repo structure review (setup) | About a third of its claims were wrong or guessed. Useful finding: missing 404 and error middleware. |
 | 2 | Security review of auth service, middleware and User model | 4 of 5 findings were wrong and disproved with curl. Gaps it missed were fixed separately (timing leak, rate limit, helmet, startup env check, password max length). |
 | 3 | Edge case review of booking conflict logic | 6 of 12 findings were false alarms because validators were not in the prompt. Real gaps found: no model guard for start before end, no service-level date check. Its list of untested cases became 6 new tests. |
-| 4 | <ENTRY_4_TASK: Build admin edit resource feature> | <ENTRY_4_RESULT> |
+| 4 | Feature build: admin edit resource | Worked on first run, manual tests passed. Misses: one inline style against its own claim, no handling of delete while editing (caught by my test, fixed by hand). |
 
 **Main lesson:** Code0 only reads the files it is told about. Naming every relevant file (validators, routes, controllers) and asking it to mark guesses reduced false alarms.
 
